@@ -3,10 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Channel Gatekeeper — Distraction-Free Player</title>
+  <title>YouTube Plucked — Channel Gatekeeper</title>
+  <!-- Custom Red-on-Black Shield Play SVG Favicon -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23080809'/%3E%3Cpath d='M16 27s8-4 8-10V8l-8-3-8 3v9c0 6 8 10 8 10z' fill='%23ef4444' fill-opacity='0.2' stroke='%23ef4444' stroke-width='2' stroke-linejoin='round'/%3E%3Cpolygon points='14,12 20,15.5 14,19' fill='%23ef4444'/%3E%3C/svg%3E" />
   <!-- Load Tailwind CSS for responsive layout & clean styling -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Load Inter font for clean typography -->
+  <!-- Load Inter & JetBrains Mono fonts for clean typography -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -314,7 +316,7 @@
 
             <!-- Rule 4: Dynamic Channel Allow Rule -->
             <div class="flex items-center justify-between gap-3 bg-gh-accent/10 border border-gh-accent/30 rounded-xl px-3.5 py-2.5">
-              <code id="dynamic-plucky-cmd" class="font-mono text-xs text-gh-accent overflow-x-auto whitespace-nowrap">pluck + allow https://example.com/@ChannelHandle</code>
+              <code id="dynamic-plucky-cmd" class="font-mono text-xs text-gh-accent overflow-x-auto whitespace-nowrap">pluck + allow https://medrzg.github.io/youtube-plucked/@ChannelHandle</code>
               <button type="button" id="copy-dynamic-cmd-btn" class="shrink-0 text-xs font-medium text-gh-accent hover:underline">Copy</button>
             </div>
           </div>
@@ -335,7 +337,7 @@
       // 1. STATE & BASE PATH DETECTION (SUPPORTS BOTH CUSTOM DOMAIN & GITHUB SUBPATH)
       // =========================================================================
       const state = {
-        basePath: '', // e.g., '' on custom domain, or '/repo-name' on username.github.io/repo-name
+        basePath: '', // e.g., '' on custom domain, or '/youtube-plucked' on username.github.io/youtube-plucked
         channelHandle: '',
         videoId: '',
         videoTitle: '',
@@ -378,7 +380,7 @@
       const toastMessage = document.getElementById('toast-message');
       let toastTimeout = null;
 
-      // Detect GitHub Pages repository subpath (e.g. username.github.io/repo-name)
+      // Detect GitHub Pages repository subpath (e.g. medrzg.github.io/youtube-plucked)
       (function detectBasePath() {
         if (window.location.hostname.endsWith('.github.io')) {
           const parts = window.location.pathname.split('/').filter(Boolean);
@@ -436,7 +438,7 @@
        */
       function buildPluckyChannelUrl(handle) {
         if (window.location.protocol === 'file:' || window.location.protocol === 'blob:') {
-          return `https://yourdomain.com${state.basePath}/${handle}`;
+          return `https://medrzg.github.io/youtube-plucked/${handle}`;
         }
         return `${window.location.origin}${state.basePath}/${handle}`;
       }
@@ -445,10 +447,10 @@
        * Fetches channel handle and video title via public oEmbed endpoints (no API key needed).
        */
       async function fetchVideoMetadata(videoId) {
-        const videoUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+        const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
         const endpoints = [
-          `https://www.youtube.com/oembed?url=${encodeURIComponent(videoUrl)}&format=json`,
-          `https://noembed.com/embed?url=${encodeURIComponent(videoUrl)}`
+          `https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`,
+          `https://noembed.com/embed?url=${encodeURIComponent(watchUrl)}`
         ];
 
         for (const endpoint of endpoints) {
@@ -456,40 +458,57 @@
             const response = await fetch(endpoint);
             if (!response.ok) continue;
             const data = await response.json();
-            if (data.error) continue;
+            if (data && data.error) continue;
 
             let handle = '';
             if (data.author_url) {
-              // e.g. "https://www.youtube.com/@ChannelHandle" or ".../channel/UC..."
-              const urlParts = data.author_url.split('/').filter(Boolean);
-              const lastSegment = urlParts[urlParts.length - 1] || '';
-              if (lastSegment.startsWith('@')) {
-                handle = lastSegment;
-              } else if (lastSegment) {
-                handle = '@' + lastSegment;
+              const handleMatch = data.author_url.match(/\/(@[^/?#]+)/);
+              if (handleMatch && handleMatch[1]) {
+                handle = decodeURIComponent(handleMatch[1]);
+              } else {
+                const pathParts = data.author_url.split('/').filter(Boolean);
+                const lastPart = pathParts[pathParts.length - 1];
+                if (lastPart) {
+                  handle = '@' + decodeURIComponent(lastPart);
+                }
               }
             }
 
             if (!handle && data.author_name) {
-              handle = '@' + data.author_name.replace(/[^a-zA-Z0-9_.-]/g, '');
+              handle = '@' + data.author_name.replace(/[^a-zA-Z0-9._-]/g, '');
             }
 
             if (handle) {
               return {
                 handle: normalizeHandle(handle),
-                title: data.title || `Video ${videoId}`
+                title: data.title || `Video (${videoId})`
               };
             }
           } catch (err) {
-            // Try next fallback endpoint
+            // Silently try next metadata endpoint
           }
         }
         return null;
       }
 
       /**
-       * Displays or hides inline form validation errors.
+       * Safely updates browser history without throwing SecurityError in file:// or sandboxed blob: frames.
        */
+      function safeUpdateHistory(mode, stateObj, targetPath) {
+        try {
+          if (window.location.protocol === 'file:' || window.location.protocol === 'blob:') {
+            return;
+          }
+          if (mode === 'push') {
+            window.history.pushState(stateObj, '', targetPath);
+          } else if (mode === 'replace') {
+            window.history.replaceState(stateObj, '', targetPath);
+          }
+        } catch (err) {
+          // Ignore sandbox history restrictions
+        }
+      }
+
       function showError(msg) {
         if (!msg) {
           errorBox.classList.add('hidden');
@@ -500,9 +519,6 @@
         }
       }
 
-      /**
-       * Toggles loading spinner state on the submit button.
-       */
       function setLoadingState(isLoading) {
         resolveSubmitBtn.disabled = isLoading;
         if (isLoading) {
@@ -514,13 +530,10 @@
         }
       }
 
-      /**
-       * Displays a non-blocking toast notification.
-       */
-      function showToast(message, isError = false) {
+      function showToast(message, isSuccess = true) {
         toastMessage.textContent = message;
-        toastIcon.textContent = isError ? '!' : '✓';
-        toastIcon.className = isError ? 'text-gh-danger font-bold' : 'text-gh-success font-bold';
+        toastIcon.textContent = isSuccess ? '✓' : '!';
+        toastIcon.className = isSuccess ? 'text-gh-success font-bold' : 'text-gh-warning font-bold';
 
         toast.classList.remove('hidden');
         requestAnimationFrame(() => {
@@ -531,107 +544,58 @@
         toastTimeout = setTimeout(() => {
           toast.classList.add('translate-y-2', 'opacity-0');
           setTimeout(() => toast.classList.add('hidden'), 200);
-        }, 2800);
+        }, 2500);
       }
 
-      /**
-       * Copies text to clipboard using reliable fallback for local files & iframes.
-       */
-      function copyToClipboard(text, successMsg = 'Copied to clipboard') {
-        const textArea = document.createElement('textarea');
-        textArea.value = text;
-        textArea.style.position = 'fixed';
-        textArea.style.left = '-9999px';
-        document.body.appendChild(textArea);
-        textArea.select();
+      function copyToClipboard(text, successMsg) {
         try {
+          const textarea = document.createElement('textarea');
+          textarea.value = text;
+          textarea.style.position = 'fixed';
+          textarea.style.opacity = '0';
+          document.body.appendChild(textarea);
+          textarea.select();
           document.execCommand('copy');
-          showToast(successMsg);
+          document.body.removeChild(textarea);
+          showToast(successMsg || 'Copied to clipboard!');
         } catch (err) {
-          showToast('Could not copy automatically', true);
+          showToast('Unable to copy automatically', false);
         }
-        document.body.removeChild(textArea);
       }
 
       // =========================================================================
-      // 4. ROUTING & VIEW RENDERERS
+      // 4. VIEW RENDERING & ROUTING (INDEX.HTML + 404.HTML SPA SUPPORT)
       // =========================================================================
 
-      /**
-       * Safely updates browser history on http/https without crashing on file:// or blob: URLs.
-       */
-      function safeUpdateHistory(mode, stateObj, url) {
-        if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') {
-          return;
-        }
-        try {
-          if (mode === 'push') {
-            window.history.pushState(stateObj, '', url);
-          } else if (mode === 'replace') {
-            window.history.replaceState(stateObj, '', url);
-          }
-        } catch (err) {
-          console.warn('History API restricted in current environment:', err);
-        }
-      }
-
-      /**
-       * Switches UI to the Home Resolver view.
-       */
-      function renderHomeView(updateHistory = true) {
+      function renderHomeView(pushHistory = true) {
         state.channelHandle = '';
         state.videoId = '';
         state.videoTitle = '';
 
-        // Stop video playback cleanly
         ytIframe.src = 'about:blank';
-
         playerView.classList.add('hidden');
         homeView.classList.remove('hidden');
-        document.title = 'Channel Gatekeeper — Distraction-Free Player';
+        document.title = 'YouTube Plucked — Channel Gatekeeper';
 
-        if (updateHistory) {
+        if (pushHistory) {
           const homePath = state.basePath ? `${state.basePath}/` : '/';
           safeUpdateHistory('push', { view: 'home' }, homePath);
         }
-
-        setTimeout(() => ytUrlInput.focus(), 50);
+        ytUrlInput.focus();
       }
 
-      /**
-       * Switches UI to the Distraction-Free Video Player view at /{@ChannelHandle}/{videoId}.
-       */
-      function renderPlayerView(handle, videoId, title = '', historyMode = 'push') {
+      async function renderPlayerView(handle, videoId, title = '', historyMode = 'push') {
         const cleanHandle = normalizeHandle(handle);
         state.channelHandle = cleanHandle;
         state.videoId = videoId;
-        state.videoTitle = title || `Video ${videoId}`;
-
-        // Update UI badges & title
-        playerChannelBadge.textContent = cleanHandle;
-        playerVideoIdBadge.textContent = videoId;
-        playerVideoTitle.textContent = state.videoTitle;
-        document.title = `${cleanHandle} — ${state.videoTitle}`;
-
-        // Update Plucky CLI command preview
-        const channelRuleUrl = buildPluckyChannelUrl(cleanHandle);
-        dynamicPluckyCmd.textContent = `pluck + allow ${channelRuleUrl}`;
-
-        // Load privacy-enhanced, zero-related-videos embed player
-        const embedUrl = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?rel=0&modestbranding=1&iv_load_policy=3`;
-        if (ytIframe.src !== embedUrl) {
-          ytIframe.src = embedUrl;
-        }
-
-        // Show local file:// notice if not served over http/https
-        if (window.location.protocol === 'file:') {
-          localFileWarning.classList.remove('hidden');
-        } else {
-          localFileWarning.classList.add('hidden');
-        }
+        state.videoTitle = title || `Video (${videoId})`;
 
         // Update browser URL cleanly so Plucky sees mysite.com/@ChannelHandle/VIDEO_ID
         const targetPath = `${state.basePath}/${cleanHandle}/${videoId}`;
+        if (historyMode === 'hard') {
+          window.location.replace(targetPath);
+          return;
+        }
         if (historyMode === 'push' || historyMode === 'replace') {
           safeUpdateHistory(historyMode, { view: 'player', handle: cleanHandle, videoId, title: state.videoTitle }, targetPath);
         }
@@ -639,46 +603,62 @@
         homeView.classList.add('hidden');
         playerView.classList.remove('hidden');
 
-        // If title wasn't loaded yet (e.g., direct visit to /@Handle/VideoId), fetch it quietly in background
+        // Show warning banner if opened directly from file:// where YouTube blocks embeds (Error 153)
+        if (window.location.protocol === 'file:') {
+          localFileWarning.classList.remove('hidden');
+        } else {
+          localFileWarning.classList.add('hidden');
+        }
+
+        playerChannelBadge.textContent = cleanHandle;
+        playerVideoIdBadge.textContent = videoId;
+        playerVideoTitle.textContent = state.videoTitle;
+        document.title = `${cleanHandle} — ${state.videoTitle}`;
+
+        // Update dynamic Plucky command in helper drawer
+        const channelRuleUrl = buildPluckyChannelUrl(cleanHandle);
+        dynamicPluckyCmd.textContent = `pluck + allow ${channelRuleUrl}`;
+
+        // Load privacy-enhanced YouTube embed with minimal distraction parameters
+        ytIframe.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0&modestbranding=1`;
+
+        // If title wasn't passed (e.g. direct navigation via 404.html), fetch title asynchronously
         if (!title) {
-          fetchVideoMetadata(videoId).then((meta) => {
-            if (meta && meta.title && state.videoId === videoId) {
-              state.videoTitle = meta.title;
-              playerVideoTitle.textContent = meta.title;
-              document.title = `${cleanHandle} — ${meta.title}`;
-            }
-          });
+          const meta = await fetchVideoMetadata(videoId);
+          if (meta && meta.title && state.videoId === videoId) {
+            state.videoTitle = meta.title;
+            playerVideoTitle.textContent = meta.title;
+            document.title = `${cleanHandle} — ${meta.title}`;
+          }
         }
       }
 
       /**
-       * Parses the current URL pathname (from direct entry or GitHub Pages 404.html)
-       * and routes to either Player View or Home View.
+       * Parses incoming URL on page load (handles both direct /@handle/VIDEO_ID via 404.html and ?v=VIDEO_ID).
        */
       async function handleInitialRoute() {
-        let relativePath = window.location.pathname;
-        if (state.basePath && relativePath.startsWith(state.basePath)) {
-          relativePath = relativePath.slice(state.basePath.length);
+        let pathname = window.location.pathname;
+        if (state.basePath && pathname.startsWith(state.basePath)) {
+          pathname = pathname.slice(state.basePath.length);
         }
 
-        const segments = relativePath.split('/').filter(Boolean).map(decodeURIComponent);
-
-        // Route 1: /@ChannelHandle/VIDEO_ID
+        // Route 1: Direct path /@ChannelHandle/VIDEO_ID
+        const segments = pathname.split('/').filter(Boolean);
         if (segments.length >= 2) {
-          const maybeHandle = segments[0];
-          const maybeVideoId = extractVideoId(segments[1]);
-          if (maybeHandle.startsWith('@') && maybeVideoId) {
-            renderPlayerView(maybeHandle, maybeVideoId, '', 'replace');
+          const rawHandle = decodeURIComponent(segments[0]);
+          const possibleVideoId = extractVideoId(segments[1]);
+          if (rawHandle.startsWith('@') && possibleVideoId) {
+            await renderPlayerView(rawHandle, possibleVideoId, '', 'none');
             return;
           }
         }
 
-        // Route 2: Query parameter fallback /?v=VIDEO_ID
+        // Route 2: Query parameter fallback /?v=VIDEO_ID (used by extension / bookmarklet)
         const params = new URLSearchParams(window.location.search);
         const queryVideoId = extractVideoId(params.get('v'));
         if (queryVideoId) {
           ytUrlInput.value = `https://www.youtube.com/watch?v=${queryVideoId}`;
-          await processVideoSubmission(ytUrlInput.value, '');
+          await processVideoSubmission(ytUrlInput.value, '', 'hard');
           return;
         }
 
@@ -690,7 +670,7 @@
       // 5. FORM SUBMISSION & EVENT LISTENERS
       // =========================================================================
 
-      async function processVideoSubmission(rawInput, manualHandleRaw) {
+      async function processVideoSubmission(rawInput, manualHandleRaw, historyMode = 'push') {
         showError('');
         const videoId = extractVideoId(rawInput);
 
@@ -702,7 +682,7 @@
         // If user entered a manual @ChannelHandle override, skip network lookup
         if (manualHandleRaw && manualHandleRaw.trim().length > 0) {
           const normalized = normalizeHandle(manualHandleRaw);
-          renderPlayerView(normalized, videoId, '', 'push');
+          renderPlayerView(normalized, videoId, '', historyMode);
           return;
         }
 
@@ -711,56 +691,48 @@
         setLoadingState(false);
 
         if (metadata && metadata.handle) {
-          renderPlayerView(metadata.handle, videoId, metadata.title, 'push');
+          renderPlayerView(metadata.handle, videoId, metadata.title, historyMode);
         } else {
           // Reveal manual override automatically if metadata lookup was blocked
           manualOverrideBox.classList.remove('hidden');
           manualHandleInput.focus();
-          showError(
-            'Could not automatically resolve the channel handle (the metadata service may be blocked by Plucky or the video may be private). Enter the channel @handle manually above to open the video.'
-          );
+          showError('Could not automatically look up the channel handle (YouTube metadata may be blocked by Plucky). Enter the @ChannelHandle manually above and submit.');
         }
       }
 
-      // Form Submit Handler
-      resolverForm.addEventListener('submit', async (e) => {
+      resolverForm.addEventListener('submit', (e) => {
         e.preventDefault();
-        await processVideoSubmission(ytUrlInput.value, manualHandleInput.value);
+        processVideoSubmission(ytUrlInput.value, manualHandleInput.value, 'push');
       });
 
-      // Auto-resolve when pasting a valid YouTube link
-      ytUrlInput.addEventListener('paste', (e) => {
-        if (!autoSubmitToggle.checked) return;
-        const pastedText = (e.clipboardData || window.clipboardData).getData('text');
-        if (extractVideoId(pastedText)) {
-          setTimeout(() => {
-            processVideoSubmission(ytUrlInput.value, manualHandleInput.value);
-          }, 40);
-        }
+      // Auto-resolve immediately when user pastes a YouTube URL
+      ytUrlInput.addEventListener('paste', () => {
+        setTimeout(() => {
+          if (autoSubmitToggle.checked && extractVideoId(ytUrlInput.value)) {
+            processVideoSubmission(ytUrlInput.value, manualHandleInput.value, 'push');
+          }
+        }, 30);
       });
 
-      // Paste Button
       pasteBtn.addEventListener('click', async () => {
         try {
           if (navigator.clipboard && navigator.clipboard.readText) {
-            const text = await navigator.clipboard.readText();
-            if (text) {
-              ytUrlInput.value = text.trim();
-              if (autoSubmitToggle.checked && extractVideoId(text)) {
-                await processVideoSubmission(ytUrlInput.value, manualHandleInput.value);
+            const clipText = await navigator.clipboard.readText();
+            if (clipText) {
+              ytUrlInput.value = clipText.trim();
+              if (autoSubmitToggle.checked && extractVideoId(ytUrlInput.value)) {
+                processVideoSubmission(ytUrlInput.value, manualHandleInput.value, 'push');
               }
+              return;
             }
-          } else {
-            ytUrlInput.focus();
-            showToast('Press Ctrl+V / Cmd+V to paste');
           }
-        } catch (_) {
-          ytUrlInput.focus();
-          showToast('Press Ctrl+V / Cmd+V to paste');
+        } catch (err) {
+          // Fallback if clipboard read permission is denied
         }
+        ytUrlInput.focus();
+        showToast('Press Ctrl+V (or Cmd+V) to paste', false);
       });
 
-      // Toggle Manual Handle Override
       toggleManualBtn.addEventListener('click', () => {
         manualOverrideBox.classList.toggle('hidden');
         if (!manualOverrideBox.classList.contains('hidden')) {
@@ -768,53 +740,42 @@
         }
       });
 
-      // Back to Home Button
       backHomeBtn.addEventListener('click', () => {
         ytUrlInput.value = '';
-        manualHandleInput.value = '';
         showError('');
         renderHomeView(true);
       });
 
-      // Copy Plucky Rule Button
       copyPluckyRuleBtn.addEventListener('click', () => {
         const rule = `pluck + allow ${buildPluckyChannelUrl(state.channelHandle)}`;
         copyToClipboard(rule, `Copied: ${rule}`);
       });
 
-      // Reload at Path Button (forces browser navigation so Plucky evaluates the exact URL)
-      reloadPathBtn.addEventListener('click', () => {
-        if (window.location.protocol === 'file:') {
-          showToast('Path reload requires hosting on HTTP/HTTPS (e.g., GitHub Pages)', true);
-          return;
-        }
-        window.location.href = `${state.basePath}/${state.channelHandle}/${state.videoId}`;
+      copyDynamicCmdBtn.addEventListener('click', () => {
+        copyToClipboard(dynamicPluckyCmd.textContent, 'Copied Plucky channel allow command!');
       });
 
-      // Toggle Plucky Helper Drawer
-      togglePluckyHelperBtn.addEventListener('click', () => {
-        const isHidden = pluckyHelperContent.classList.toggle('hidden');
-        pluckyChevron.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
-      });
-
-      // Copy Individual Plucky Helper Commands
       document.querySelectorAll('.copy-cmd-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           const cmd = btn.getAttribute('data-copy-cmd');
-          copyToClipboard(cmd, 'Command copied to clipboard');
+          if (cmd) copyToClipboard(cmd, 'Copied Plucky command!');
         });
       });
 
-      copyDynamicCmdBtn.addEventListener('click', () => {
-        copyToClipboard(dynamicPluckyCmd.textContent, 'Channel rule copied to clipboard');
+      reloadPathBtn.addEventListener('click', () => {
+        window.location.reload();
       });
 
-      // Handle Browser Back / Forward Navigation
+      togglePluckyHelperBtn.addEventListener('click', () => {
+        pluckyHelperContent.classList.toggle('hidden');
+        pluckyChevron.classList.toggle('rotate-180');
+      });
+
       window.addEventListener('popstate', () => {
         handleInitialRoute();
       });
 
-      // Initialize App
+      // Initialize application on load
       handleInitialRoute();
     })();
   </script>
