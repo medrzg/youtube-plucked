@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Channel Gatekeeper — Distraction-Free Player</title>
+  <!-- Load Tailwind CSS for responsive layout & clean styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Load Inter font for clean typography -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            gh: {
+              bg: '#0d1117',
+              card: '#161b22',
+              elevated: '#1c2128',
+              border: '#30363d',
+              accent: '#58a6ff',
+              accentHover: '#79c0ff',
+              success: '#3fb950',
+              warning: '#d29922',
+              danger: '#f85149',
+              text: '#e6edf3',
+              muted: '#8b949e',
+            }
+          }
+        }
+      }
+    };
+  </script>
+</head>
+<body class="bg-gh-bg text-gh-text font-sans min-h-screen flex flex-col antialiased selection:bg-gh-accent/30 selection:text-white">
+
+  <!-- Toast / Status Notification Banner (Replaces alert()) -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-200 translate-y-2 opacity-0">
+    <div class="bg-gh-elevated border border-gh-border text-gh-text px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-sm">
+      <span id="toast-icon" class="text-gh-success font-bold">✓</span>
+      <span id="toast-message">Copied to clipboard</span>
+    </div>
+  </div>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 flex flex-col items-center justify-center px-4 py-8 sm:px-6 lg:px-8 w-full max-w-5xl mx-auto">
+
+    <!-- ==================== VIEW 1: HOME / URL RESOLVER ==================== -->
+    <section id="home-view" class="w-full max-w-xl">
+      <div class="bg-gh-card border border-gh-border rounded-2xl p-6 sm:p-8 shadow-2xl">
+        <!-- Header -->
+        <div class="flex items-center gap-3 mb-3">
+          <div class="w-10 h-10 rounded-xl bg-gh-accent/10 border border-gh-accent/30 flex items-center justify-center text-gh-accent shrink-0">
+            <!-- Shield / Play Icon -->
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">Channel Gatekeeper</h1>
+            <p class="text-xs sm:text-sm text-gh-muted">Route YouTube videos by <code class="text-gh-accent font-mono">@handle</code> for Plucky URL rules</p>
+          </div>
+        </div>
+
+        <!-- Input Form -->
+        <form id="resolver-form" class="mt-6 space-y-4" novalidate>
+          <div>
+            <label for="yt-url-input" class="block text-xs font-medium uppercase tracking-wider text-gh-muted mb-2">
+              YouTube Video URL or 11-Character ID
+            </label>
+            <div class="relative flex items-center">
+              <input
+                type="text"
+                id="yt-url-input"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="https://www.youtube.com/watch?v=LCmN9dZNSgE"
+                class="w-full bg-gh-bg border border-gh-border focus:border-gh-accent focus:ring-2 focus:ring-gh-accent/20 rounded-xl pl-4 pr-20 py-3.5 text-sm sm:text-base text-white placeholder-gh-muted/60 outline-none transition"
+              />
+              <button
+                type="button"
+                id="paste-btn"
+                title="Paste from clipboard"
+                class="absolute right-2 px-3 py-1.5 text-xs font-medium bg-gh-elevated hover:bg-gh-border text-gh-muted hover:text-white border border-gh-border rounded-lg transition"
+              >
+                Paste
+              </button>
+            </div>
+          </div>
+
+          <!-- Auto-submit toggle & Manual Override Toggle -->
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-gh-muted pt-1">
+            <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+              <input type="checkbox" id="auto-submit-toggle" checked class="rounded border-gh-border bg-gh-bg text-gh-accent focus:ring-gh-accent/30" />
+              <span>Auto-resolve on paste</span>
+            </label>
+
+            <button
+              type="button"
+              id="toggle-manual-btn"
+              class="text-gh-accent hover:text-gh-accentHover underline underline-offset-4 transition"
+            >
+              Manual @handle override
+            </button>
+          </div>
+
+          <!-- Collapsible Manual Channel Handle Override -->
+          <div id="manual-override-box" class="hidden bg-gh-bg border border-gh-border rounded-xl p-4 space-y-2">
+            <div class="flex items-center justify-between">
+              <label for="manual-handle-input" class="text-xs font-medium text-gh-text">
+                Channel Handle (Bypasses metadata lookup)
+              </label>
+              <span class="text-[11px] text-gh-muted">Use if Plucky blocks metadata proxies</span>
+            </div>
+            <input
+              type="text"
+              id="manual-handle-input"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="@ChannelHandle"
+              class="w-full bg-gh-card border border-gh-border focus:border-gh-accent rounded-lg px-3.5 py-2.5 text-sm font-mono text-white placeholder-gh-muted/60 outline-none transition"
+            />
+          </div>
+
+          <!-- Error Alert Box -->
+          <div id="error-box" class="hidden bg-gh-danger/10 border border-gh-danger/40 text-gh-danger rounded-xl px-4 py-3 text-xs sm:text-sm leading-relaxed"></div>
+
+          <!-- Submit Button -->
+          <button
+            type="submit"
+            id="resolve-submit-btn"
+            class="w-full bg-gh-accent hover:bg-gh-accentHover text-gh-bg font-semibold py-3.5 px-5 rounded-xl transition flex items-center justify-center gap-2 shadow-lg shadow-gh-accent/10 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <span id="submit-btn-text">Resolve Channel &amp; Open Player</span>
+            <svg id="submit-spinner" class="hidden animate-spin w-4 h-4 text-gh-bg" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+            </svg>
+          </button>
+        </form>
+
+        <!-- Supported Formats Footer Note -->
+        <div class="mt-6 pt-5 border-t border-gh-border/70 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-gh-muted">
+          <span>Supports <code class="text-gh-text">watch?v=</code>, <code class="text-gh-text">youtu.be/</code>, <code class="text-gh-text">shorts/</code>, <code class="text-gh-text">live/</code></span>
+          <span class="font-mono text-[11px] text-gh-muted/80">GitHub Pages SPA Ready</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: VIDEO PLAYER VIEW ==================== -->
+    <section id="player-view" class="hidden w-full space-y-4">
+      <!-- Top Control & Channel Identity Bar -->
+      <div class="bg-gh-card border border-gh-border rounded-2xl p-4 sm:px-6 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xl">
+        <!-- Left: Back Button + Channel Badge + Video Title -->
+        <div class="flex items-start sm:items-center gap-3 min-w-0">
+          <button
+            type="button"
+            id="back-home-btn"
+            class="shrink-0 inline-flex items-center gap-1.5 bg-gh-elevated hover:bg-gh-border text-gh-text border border-gh-border px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition"
+          >
+            <span>&larr;</span>
+            <span>New Video</span>
+          </button>
+
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-2">
+              <span
+                id="player-channel-badge"
+                class="inline-flex items-center px-2.5 py-0.5 rounded-lg text-xs sm:text-sm font-mono font-medium bg-gh-accent/15 text-gh-accent border border-gh-accent/30"
+              >
+                @ChannelHandle
+              </span>
+              <span id="player-video-id-badge" class="text-xs font-mono text-gh-muted">
+                LCmN9dZNSgE
+              </span>
+            </div>
+            <h2 id="player-video-title" class="text-sm sm:text-base font-medium text-white truncate mt-1">
+              Loading video details...
+            </h2>
+          </div>
+        </div>
+
+        <!-- Right: Action Buttons for Plucky -->
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            id="copy-plucky-rule-btn"
+            class="inline-flex items-center gap-2 bg-gh-accent/15 hover:bg-gh-accent/25 text-gh-accent border border-gh-accent/40 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-medium transition"
+            title="Copy Plucky allow rule for this channel path"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+            </svg>
+            <span>Copy Plucky Rule</span>
+          </button>
+
+          <button
+            type="button"
+            id="reload-path-btn"
+            class="inline-flex items-center gap-1.5 bg-gh-elevated hover:bg-gh-border text-gh-muted hover:text-white border border-gh-border px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition"
+            title="Force full browser reload at this exact URL so Plucky re-evaluates the path"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span>Reload at Path</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Responsive 16:9 Distraction-Free Video Embed Container -->
+      <div class="bg-black border border-gh-border rounded-2xl overflow-hidden shadow-2xl">
+        <div class="relative w-full pt-[56.25%]">
+          <iframe
+            id="yt-iframe"
+            class="absolute inset-0 w-full h-full border-0"
+            src="about:blank"
+            title="Distraction-Free YouTube Video Player"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+            allowfullscreen
+            referrerpolicy="strict-origin-when-cross-origin"
+          ></iframe>
+        </div>
+      </div>
+
+      <!-- Local file:// Warning Banner (Auto-hides on GitHub Pages / localhost) -->
+      <div id="local-file-warning" class="hidden bg-gh-warning/10 border border-gh-warning/40 text-gh-warning rounded-2xl p-4 text-xs sm:text-sm leading-relaxed">
+        <div class="font-semibold mb-1">Running from a local file (<code class="font-mono">file://</code>) — Expect YouTube "Error 153"</div>
+        <p class="text-gh-text/90">
+          YouTube blocks embedded videos when there is no <code class="font-mono text-gh-warning">http://</code> or <code class="font-mono text-gh-warning">https://</code> referrer header.
+          Upload this file to <strong>GitHub Pages</strong>, or run <code class="font-mono bg-gh-bg px-1.5 py-0.5 rounded border border-gh-border">python -m http.server 8000</code> in this folder and open <code class="font-mono text-gh-accent">http://localhost:8000</code> to play videos locally.
+        </p>
+      </div>
+
+      <!-- Collapsible Plucky Configuration Helper Drawer -->
+      <div class="bg-gh-card border border-gh-border rounded-2xl overflow-hidden">
+        <button
+          type="button"
+          id="toggle-plucky-helper-btn"
+          class="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-gh-elevated/60 transition"
+        >
+          <div class="flex items-center gap-2.5">
+            <span class="w-2 h-2 rounded-full bg-gh-success"></span>
+            <span class="text-xs sm:text-sm font-medium text-gh-text">Plucky Configuration Helper</span>
+            <span class="hidden sm:inline text-xs text-gh-muted">— Required rules to allow this channel while blocking youtube.com</span>
+          </div>
+          <svg id="plucky-chevron" class="w-4 h-4 text-gh-muted transform transition-transform duration-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <polyline points="6 9 12 15 18 9"></polyline>
+          </svg>
+        </button>
+
+        <div id="plucky-helper-content" class="hidden border-t border-gh-border p-5 space-y-4 bg-gh-bg/50 text-xs sm:text-sm">
+          <p class="text-gh-muted leading-relaxed">
+            Run these commands in your terminal to allow embedded video streams while keeping the main YouTube interface blocked, then allowlist specific channel paths on this site:
+          </p>
+
+          <div class="space-y-2.5">
+            <!-- Rule 1: Block main YouTube -->
+            <div class="flex items-center justify-between gap-3 bg-gh-card border border-gh-border rounded-xl px-3.5 py-2.5">
+              <code class="font-mono text-xs text-gh-text overflow-x-auto whitespace-nowrap">pluck + block https://www.youtube.com text/html</code>
+              <button type="button" data-copy-cmd="pluck + block https://www.youtube.com text/html" class="copy-cmd-btn shrink-0 text-xs text-gh-accent hover:underline">Copy</button>
+            </div>
+
+            <!-- Rule 2: Unblock youtube-nocookie embeds -->
+            <div class="flex items-center justify-between gap-3 bg-gh-card border border-gh-border rounded-xl px-3.5 py-2.5">
+              <code class="font-mono text-xs text-gh-text overflow-x-auto whitespace-nowrap">pluck + unblock https://www.youtube-nocookie.com/embed text/html</code>
+              <button type="button" data-copy-cmd="pluck + unblock https://www.youtube-nocookie.com/embed text/html" class="copy-cmd-btn shrink-0 text-xs text-gh-accent hover:underline">Copy</button>
+            </div>
+
+            <!-- Rule 3: Unblock standard youtube embeds -->
+            <div class="flex items-center justify-between gap-3 bg-gh-card border border-gh-border rounded-xl px-3.5 py-2.5">
+              <code class="font-mono text-xs text-gh-text overflow-x-auto whitespace-nowrap">pluck + unblock https://www.youtube.com/embed text/html</code>
+              <button type="button" data-copy-cmd="pluck + unblock https://www.youtube.com/embed text/html" class="copy-cmd-btn shrink-0 text-xs text-gh-accent hover:underline">Copy</button>
+            </div>
+
+            <!-- Rule 4: Dynamic Channel Allow Rule -->
+            <div class="flex items-center justify-between gap-3 bg-gh-accent/10 border border-gh-accent/30 rounded-xl px-3.5 py-2.5">
+              <code id="dynamic-plucky-cmd" class="font-mono text-xs text-gh-accent overflow-x-auto whitespace-nowrap">pluck + allow https://example.com/@ChannelHandle</code>
+              <button type="button" id="copy-dynamic-cmd-btn" class="shrink-0 text-xs font-medium text-gh-accent hover:underline">Copy</button>
+            </div>
+          </div>
+
+          <p class="text-[11px] text-gh-muted">
+            Tip: Save this exact HTML file as both <code class="text-gh-text">index.html</code> and <code class="text-gh-text">404.html</code> in your GitHub Pages repository so direct links to <code class="text-gh-text">/@ChannelHandle/VIDEO_ID</code> load cleanly.
+          </p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. STATE & BASE PATH DETECTION (SUPPORTS BOTH CUSTOM DOMAIN & GITHUB SUBPATH)
+      // =========================================================================
+      const state = {
+        basePath: '', // e.g., '' on custom domain, or '/repo-name' on username.github.io/repo-name
+        channelHandle: '',
+        videoId: '',
+        videoTitle: '',
+      };
+
+      // =========================================================================
+      // 2. DOM ELEMENT REFERENCES
+      // =========================================================================
+      const homeView = document.getElementById('home-view');
+      const playerView = document.getElementById('player-view');
+      const resolverForm = document.getElementById('resolver-form');
+      const ytUrlInput = document.getElementById('yt-url-input');
+      const pasteBtn = document.getElementById('paste-btn');
+      const autoSubmitToggle = document.getElementById('auto-submit-toggle');
+      const toggleManualBtn = document.getElementById('toggle-manual-btn');
+      const manualOverrideBox = document.getElementById('manual-override-box');
+      const manualHandleInput = document.getElementById('manual-handle-input');
+      const errorBox = document.getElementById('error-box');
+      const resolveSubmitBtn = document.getElementById('resolve-submit-btn');
+      const submitBtnText = document.getElementById('submit-btn-text');
+      const submitSpinner = document.getElementById('submit-spinner');
+
+      const backHomeBtn = document.getElementById('back-home-btn');
+      const playerChannelBadge = document.getElementById('player-channel-badge');
+      const playerVideoIdBadge = document.getElementById('player-video-id-badge');
+      const playerVideoTitle = document.getElementById('player-video-title');
+      const copyPluckyRuleBtn = document.getElementById('copy-plucky-rule-btn');
+      const reloadPathBtn = document.getElementById('reload-path-btn');
+      const ytIframe = document.getElementById('yt-iframe');
+      const localFileWarning = document.getElementById('local-file-warning');
+
+      const togglePluckyHelperBtn = document.getElementById('toggle-plucky-helper-btn');
+      const pluckyChevron = document.getElementById('plucky-chevron');
+      const pluckyHelperContent = document.getElementById('plucky-helper-content');
+      const dynamicPluckyCmd = document.getElementById('dynamic-plucky-cmd');
+      const copyDynamicCmdBtn = document.getElementById('copy-dynamic-cmd-btn');
+
+      const toast = document.getElementById('toast');
+      const toastIcon = document.getElementById('toast-icon');
+      const toastMessage = document.getElementById('toast-message');
+      let toastTimeout = null;
+
+      // Detect GitHub Pages repository subpath (e.g. username.github.io/repo-name)
+      (function detectBasePath() {
+        if (window.location.hostname.endsWith('.github.io')) {
+          const parts = window.location.pathname.split('/').filter(Boolean);
+          if (parts.length > 0 && !parts[0].startsWith('@') && parts[0] !== 'index.html' && parts[0] !== '404.html') {
+            state.basePath = '/' + parts[0];
+          }
+        }
+      })();
+
+      // =========================================================================
+      // 3. HELPER & METADATA RESOLUTION FUNCTIONS
+      // =========================================================================
+
+      /**
+       * Extracts an 11-character YouTube Video ID from any YouTube URL format or raw ID.
+       */
+      function extractVideoId(input) {
+        if (!input || typeof input !== 'string') return null;
+        const trimmed = input.trim();
+
+        // Direct 11-char ID
+        if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) {
+          return trimmed;
+        }
+
+        // Standard URL patterns: watch?v=, youtu.be/, shorts/, embed/, live/, v/
+        const patterns = [
+          /(?:youtube\.com\/watch\?.*v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/v\/|youtube\.com\/shorts\/|youtube\.com\/live\/)([a-zA-Z0-9_-]{11})/,
+          /[?&]v=([a-zA-Z0-9_-]{11})/
+        ];
+
+        for (const pattern of patterns) {
+          const match = trimmed.match(pattern);
+          if (match && match[1]) {
+            return match[1];
+          }
+        }
+        return null;
+      }
+
+      /**
+       * Ensures a channel handle always starts with '@' and contains safe URL characters.
+       */
+      function normalizeHandle(raw) {
+        if (!raw) return '@unknown';
+        let cleaned = raw.trim().replace(/\s+/g, '');
+        if (!cleaned.startsWith('@')) {
+          cleaned = '@' + cleaned;
+        }
+        return cleaned;
+      }
+
+      /**
+       * Builds the full URL prefix used for Plucky's allow rule.
+       */
+      function buildPluckyChannelUrl(handle) {
+        if (window.location.protocol === 'file:' || window.location.protocol === 'blob:') {
+          return `https://yourdomain.com${state.basePath}/${handle}`;
+        }
+        return `${window.location.origin}${state.basePath}/${handle}`;
+      }
+
+      /**
+       * Fetches channel handle and video title via public oEmbed endpoints (no API key needed).
+       */
+      async function fetchVideoMetadata(videoId) {
+        const videoUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
+        const endpoints = [
+          `https://www.youtube.com/oembed?url=${encodeURIComponent(videoUrl)}&format=json`,
+          `https://noembed.com/embed?url=${encodeURIComponent(videoUrl)}`
+        ];
+
+        for (const endpoint of endpoints) {
+          try {
+            const response = await fetch(endpoint);
+            if (!response.ok) continue;
+            const data = await response.json();
+            if (data.error) continue;
+
+            let handle = '';
+            if (data.author_url) {
+              // e.g. "https://www.youtube.com/@ChannelHandle" or ".../channel/UC..."
+              const urlParts = data.author_url.split('/').filter(Boolean);
+              const lastSegment = urlParts[urlParts.length - 1] || '';
+              if (lastSegment.startsWith('@')) {
+                handle = lastSegment;
+              } else if (lastSegment) {
+                handle = '@' + lastSegment;
+              }
+            }
+
+            if (!handle && data.author_name) {
+              handle = '@' + data.author_name.replace(/[^a-zA-Z0-9_.-]/g, '');
+            }
+
+            if (handle) {
+              return {
+                handle: normalizeHandle(handle),
+                title: data.title || `Video ${videoId}`
+              };
+            }
+          } catch (err) {
+            // Try next fallback endpoint
+          }
+        }
+        return null;
+      }
+
+      /**
+       * Displays or hides inline form validation errors.
+       */
+      function showError(msg) {
+        if (!msg) {
+          errorBox.classList.add('hidden');
+          errorBox.textContent = '';
+        } else {
+          errorBox.textContent = msg;
+          errorBox.classList.remove('hidden');
+        }
+      }
+
+      /**
+       * Toggles loading spinner state on the submit button.
+       */
+      function setLoadingState(isLoading) {
+        resolveSubmitBtn.disabled = isLoading;
+        if (isLoading) {
+          submitBtnText.textContent = 'Resolving Channel...';
+          submitSpinner.classList.remove('hidden');
+        } else {
+          submitBtnText.textContent = 'Resolve Channel & Open Player';
+          submitSpinner.classList.add('hidden');
+        }
+      }
+
+      /**
+       * Displays a non-blocking toast notification.
+       */
+      function showToast(message, isError = false) {
+        toastMessage.textContent = message;
+        toastIcon.textContent = isError ? '!' : '✓';
+        toastIcon.className = isError ? 'text-gh-danger font-bold' : 'text-gh-success font-bold';
+
+        toast.classList.remove('hidden');
+        requestAnimationFrame(() => {
+          toast.classList.remove('translate-y-2', 'opacity-0');
+        });
+
+        clearTimeout(toastTimeout);
+        toastTimeout = setTimeout(() => {
+          toast.classList.add('translate-y-2', 'opacity-0');
+          setTimeout(() => toast.classList.add('hidden'), 200);
+        }, 2800);
+      }
+
+      /**
+       * Copies text to clipboard using reliable fallback for local files & iframes.
+       */
+      function copyToClipboard(text, successMsg = 'Copied to clipboard') {
+        const textArea = document.createElement('textarea');
+        textArea.value = text;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-9999px';
+        document.body.appendChild(textArea);
+        textArea.select();
+        try {
+          document.execCommand('copy');
+          showToast(successMsg);
+        } catch (err) {
+          showToast('Could not copy automatically', true);
+        }
+        document.body.removeChild(textArea);
+      }
+
+      // =========================================================================
+      // 4. ROUTING & VIEW RENDERERS
+      // =========================================================================
+
+      /**
+       * Safely updates browser history on http/https without crashing on file:// or blob: URLs.
+       */
+      function safeUpdateHistory(mode, stateObj, url) {
+        if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') {
+          return;
+        }
+        try {
+          if (mode === 'push') {
+            window.history.pushState(stateObj, '', url);
+          } else if (mode === 'replace') {
+            window.history.replaceState(stateObj, '', url);
+          }
+        } catch (err) {
+          console.warn('History API restricted in current environment:', err);
+        }
+      }
+
+      /**
+       * Switches UI to the Home Resolver view.
+       */
+      function renderHomeView(updateHistory = true) {
+        state.channelHandle = '';
+        state.videoId = '';
+        state.videoTitle = '';
+
+        // Stop video playback cleanly
+        ytIframe.src = 'about:blank';
+
+        playerView.classList.add('hidden');
+        homeView.classList.remove('hidden');
+        document.title = 'Channel Gatekeeper — Distraction-Free Player';
+
+        if (updateHistory) {
+          const homePath = state.basePath ? `${state.basePath}/` : '/';
+          safeUpdateHistory('push', { view: 'home' }, homePath);
+        }
+
+        setTimeout(() => ytUrlInput.focus(), 50);
+      }
+
+      /**
+       * Switches UI to the Distraction-Free Video Player view at /{@ChannelHandle}/{videoId}.
+       */
+      function renderPlayerView(handle, videoId, title = '', historyMode = 'push') {
+        const cleanHandle = normalizeHandle(handle);
+        state.channelHandle = cleanHandle;
+        state.videoId = videoId;
+        state.videoTitle = title || `Video ${videoId}`;
+
+        // Update UI badges & title
+        playerChannelBadge.textContent = cleanHandle;
+        playerVideoIdBadge.textContent = videoId;
+        playerVideoTitle.textContent = state.videoTitle;
+        document.title = `${cleanHandle} — ${state.videoTitle}`;
+
+        // Update Plucky CLI command preview
+        const channelRuleUrl = buildPluckyChannelUrl(cleanHandle);
+        dynamicPluckyCmd.textContent = `pluck + allow ${channelRuleUrl}`;
+
+        // Load privacy-enhanced, zero-related-videos embed player
+        const embedUrl = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?rel=0&modestbranding=1&iv_load_policy=3`;
+        if (ytIframe.src !== embedUrl) {
+          ytIframe.src = embedUrl;
+        }
+
+        // Show local file:// notice if not served over http/https
+        if (window.location.protocol === 'file:') {
+          localFileWarning.classList.remove('hidden');
+        } else {
+          localFileWarning.classList.add('hidden');
+        }
+
+        // Update browser URL cleanly so Plucky sees mysite.com/@ChannelHandle/VIDEO_ID
+        const targetPath = `${state.basePath}/${cleanHandle}/${videoId}`;
+        if (historyMode === 'push' || historyMode === 'replace') {
+          safeUpdateHistory(historyMode, { view: 'player', handle: cleanHandle, videoId, title: state.videoTitle }, targetPath);
+        }
+
+        homeView.classList.add('hidden');
+        playerView.classList.remove('hidden');
+
+        // If title wasn't loaded yet (e.g., direct visit to /@Handle/VideoId), fetch it quietly in background
+        if (!title) {
+          fetchVideoMetadata(videoId).then((meta) => {
+            if (meta && meta.title && state.videoId === videoId) {
+              state.videoTitle = meta.title;
+              playerVideoTitle.textContent = meta.title;
+              document.title = `${cleanHandle} — ${meta.title}`;
+            }
+          });
+        }
+      }
+
+      /**
+       * Parses the current URL pathname (from direct entry or GitHub Pages 404.html)
+       * and routes to either Player View or Home View.
+       */
+      async function handleInitialRoute() {
+        let relativePath = window.location.pathname;
+        if (state.basePath && relativePath.startsWith(state.basePath)) {
+          relativePath = relativePath.slice(state.basePath.length);
+        }
+
+        const segments = relativePath.split('/').filter(Boolean).map(decodeURIComponent);
+
+        // Route 1: /@ChannelHandle/VIDEO_ID
+        if (segments.length >= 2) {
+          const maybeHandle = segments[0];
+          const maybeVideoId = extractVideoId(segments[1]);
+          if (maybeHandle.startsWith('@') && maybeVideoId) {
+            renderPlayerView(maybeHandle, maybeVideoId, '', 'replace');
+            return;
+          }
+        }
+
+        // Route 2: Query parameter fallback /?v=VIDEO_ID
+        const params = new URLSearchParams(window.location.search);
+        const queryVideoId = extractVideoId(params.get('v'));
+        if (queryVideoId) {
+          ytUrlInput.value = `https://www.youtube.com/watch?v=${queryVideoId}`;
+          await processVideoSubmission(ytUrlInput.value, '');
+          return;
+        }
+
+        // Default: Home View
+        renderHomeView(false);
+      }
+
+      // =========================================================================
+      // 5. FORM SUBMISSION & EVENT LISTENERS
+      // =========================================================================
+
+      async function processVideoSubmission(rawInput, manualHandleRaw) {
+        showError('');
+        const videoId = extractVideoId(rawInput);
+
+        if (!videoId) {
+          showError('Could not find a valid 11-character YouTube Video ID in that link.');
+          return;
+        }
+
+        // If user entered a manual @ChannelHandle override, skip network lookup
+        if (manualHandleRaw && manualHandleRaw.trim().length > 0) {
+          const normalized = normalizeHandle(manualHandleRaw);
+          renderPlayerView(normalized, videoId, '', 'push');
+          return;
+        }
+
+        setLoadingState(true);
+        const metadata = await fetchVideoMetadata(videoId);
+        setLoadingState(false);
+
+        if (metadata && metadata.handle) {
+          renderPlayerView(metadata.handle, videoId, metadata.title, 'push');
+        } else {
+          // Reveal manual override automatically if metadata lookup was blocked
+          manualOverrideBox.classList.remove('hidden');
+          manualHandleInput.focus();
+          showError(
+            'Could not automatically resolve the channel handle (the metadata service may be blocked by Plucky or the video may be private). Enter the channel @handle manually above to open the video.'
+          );
+        }
+      }
+
+      // Form Submit Handler
+      resolverForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        await processVideoSubmission(ytUrlInput.value, manualHandleInput.value);
+      });
+
+      // Auto-resolve when pasting a valid YouTube link
+      ytUrlInput.addEventListener('paste', (e) => {
+        if (!autoSubmitToggle.checked) return;
+        const pastedText = (e.clipboardData || window.clipboardData).getData('text');
+        if (extractVideoId(pastedText)) {
+          setTimeout(() => {
+            processVideoSubmission(ytUrlInput.value, manualHandleInput.value);
+          }, 40);
+        }
+      });
+
+      // Paste Button
+      pasteBtn.addEventListener('click', async () => {
+        try {
+          if (navigator.clipboard && navigator.clipboard.readText) {
+            const text = await navigator.clipboard.readText();
+            if (text) {
+              ytUrlInput.value = text.trim();
+              if (autoSubmitToggle.checked && extractVideoId(text)) {
+                await processVideoSubmission(ytUrlInput.value, manualHandleInput.value);
+              }
+            }
+          } else {
+            ytUrlInput.focus();
+            showToast('Press Ctrl+V / Cmd+V to paste');
+          }
+        } catch (_) {
+          ytUrlInput.focus();
+          showToast('Press Ctrl+V / Cmd+V to paste');
+        }
+      });
+
+      // Toggle Manual Handle Override
+      toggleManualBtn.addEventListener('click', () => {
+        manualOverrideBox.classList.toggle('hidden');
+        if (!manualOverrideBox.classList.contains('hidden')) {
+          manualHandleInput.focus();
+        }
+      });
+
+      // Back to Home Button
+      backHomeBtn.addEventListener('click', () => {
+        ytUrlInput.value = '';
+        manualHandleInput.value = '';
+        showError('');
+        renderHomeView(true);
+      });
+
+      // Copy Plucky Rule Button
+      copyPluckyRuleBtn.addEventListener('click', () => {
+        const rule = `pluck + allow ${buildPluckyChannelUrl(state.channelHandle)}`;
+        copyToClipboard(rule, `Copied: ${rule}`);
+      });
+
+      // Reload at Path Button (forces browser navigation so Plucky evaluates the exact URL)
+      reloadPathBtn.addEventListener('click', () => {
+        if (window.location.protocol === 'file:') {
+          showToast('Path reload requires hosting on HTTP/HTTPS (e.g., GitHub Pages)', true);
+          return;
+        }
+        window.location.href = `${state.basePath}/${state.channelHandle}/${state.videoId}`;
+      });
+
+      // Toggle Plucky Helper Drawer
+      togglePluckyHelperBtn.addEventListener('click', () => {
+        const isHidden = pluckyHelperContent.classList.toggle('hidden');
+        pluckyChevron.style.transform = isHidden ? 'rotate(0deg)' : 'rotate(180deg)';
+      });
+
+      // Copy Individual Plucky Helper Commands
+      document.querySelectorAll('.copy-cmd-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const cmd = btn.getAttribute('data-copy-cmd');
+          copyToClipboard(cmd, 'Command copied to clipboard');
+        });
+      });
+
+      copyDynamicCmdBtn.addEventListener('click', () => {
+        copyToClipboard(dynamicPluckyCmd.textContent, 'Channel rule copied to clipboard');
+      });
+
+      // Handle Browser Back / Forward Navigation
+      window.addEventListener('popstate', () => {
+        handleInitialRoute();
+      });
+
+      // Initialize App
+      handleInitialRoute();
+    })();
+  </script>
+</body>
+</html>
