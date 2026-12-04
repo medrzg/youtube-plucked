@@ -10,6 +10,41 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      /* Light Mode (Default when OS is in bright theme) */
+      --gh-bg: #fafafa;
+      --gh-card: #ffffff;
+      --gh-elevated: #f4f4f5;
+      --gh-border: #e4e4e7;
+      --gh-accent: #dc2626;
+      --gh-accent-hover: #b91c1c;
+      --gh-success: #16a34a;
+      --gh-warning: #d97706;
+      --gh-danger: #dc2626;
+      --gh-text: #18181b;
+      --gh-heading: #09090b;
+      --gh-muted: #52525b;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        /* Dark Mode (Obsidian Black & Crimson Red when OS is in dark theme) */
+        --gh-bg: #080809;
+        --gh-card: #111114;
+        --gh-elevated: #19191e;
+        --gh-border: #2c1d20;
+        --gh-accent: #ef4444;
+        --gh-accent-hover: #f87171;
+        --gh-success: #22c55e;
+        --gh-warning: #f59e0b;
+        --gh-danger: #dc2626;
+        --gh-text: #f4f4f5;
+        --gh-heading: #ffffff;
+        --gh-muted: #a1a1aa;
+      }
+    }
+  </style>
   <script>
     tailwind.config = {
       theme: {
@@ -20,17 +55,18 @@
           },
           colors: {
             gh: {
-              bg: '#0d1117',
-              card: '#161b22',
-              elevated: '#1c2128',
-              border: '#30363d',
-              accent: '#58a6ff',
-              accentHover: '#79c0ff',
-              success: '#3fb950',
-              warning: '#d29922',
-              danger: '#f85149',
-              text: '#e6edf3',
-              muted: '#8b949e',
+              bg: 'var(--gh-bg)',
+              card: 'var(--gh-card)',
+              elevated: 'var(--gh-elevated)',
+              border: 'var(--gh-border)',
+              accent: 'var(--gh-accent)',
+              accentHover: 'var(--gh-accent-hover)',
+              success: 'var(--gh-success)',
+              warning: 'var(--gh-warning)',
+              danger: 'var(--gh-danger)',
+              text: 'var(--gh-text)',
+              heading: 'var(--gh-heading)',
+              muted: 'var(--gh-muted)',
             }
           }
         }
@@ -38,33 +74,28 @@
     };
   </script>
 </head>
-<body class="bg-gh-bg text-gh-text font-sans min-h-screen flex flex-col antialiased selection:bg-gh-accent/30 selection:text-white">
-
-  <!-- Toast / Status Notification Banner (Replaces alert()) -->
-  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-200 translate-y-2 opacity-0">
-    <div class="bg-gh-elevated border border-gh-border text-gh-text px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-sm">
-      <span id="toast-icon" class="text-gh-success font-bold">✓</span>
-      <span id="toast-message">Copied to clipboard</span>
-    </div>
+<body class="bg-gh-bg text-gh-text font-sans min-h-screen flex flex-col antialiased selection:bg-gh-accent/30 selection:text-gh-heading transition-colors duration-200">
+  <!-- Non-blocking Toast Notification -->
+  <div id="toast" class="hidden fixed bottom-5 right-5 z-50 flex items-center gap-2.5 bg-gh-card border border-gh-border text-gh-heading px-4 py-3 rounded-xl shadow-2xl text-xs sm:text-sm transform translate-y-2 opacity-0 transition-all duration-200">
+    <span id="toast-icon" class="text-gh-success font-bold">✓</span>
+    <span id="toast-message">Copied to clipboard</span>
   </div>
 
-  <!-- Main Content Container -->
-  <main class="flex-1 flex flex-col items-center justify-center px-4 py-8 sm:px-6 lg:px-8 w-full max-w-5xl mx-auto">
-
-    <!-- ==================== VIEW 1: HOME / URL RESOLVER ==================== -->
-    <section id="home-view" class="w-full max-w-xl">
+  <!-- Main Centered Container -->
+  <main class="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12 flex flex-col justify-center">
+    <!-- ==================== VIEW 1: HOME URL RESOLVER ==================== -->
+    <section id="home-view" class="w-full max-w-xl mx-auto">
       <div class="bg-gh-card border border-gh-border rounded-2xl p-6 sm:p-8 shadow-2xl">
-        <!-- Header -->
-        <div class="flex items-center gap-3 mb-3">
-          <div class="w-10 h-10 rounded-xl bg-gh-accent/10 border border-gh-accent/30 flex items-center justify-center text-gh-accent shrink-0">
-            <!-- Shield / Play Icon -->
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+        <!-- App Header -->
+        <div class="flex items-center gap-3.5">
+          <div class="w-11 h-11 rounded-xl bg-gh-accent/15 border border-gh-accent/30 flex items-center justify-center text-gh-accent shrink-0">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
               <path stroke-linecap="round" stroke-linejoin="round" d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-              <polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none" />
+              <polygon points="10 9 15 12 10 15 10 9" fill="currentColor" stroke="none" />
             </svg>
           </div>
           <div>
-            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-white">Channel Gatekeeper</h1>
+            <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-gh-heading">Channel Gatekeeper</h1>
             <p class="text-xs sm:text-sm text-gh-muted">Route YouTube videos by <code class="text-gh-accent font-mono">@handle</code> for Plucky URL rules</p>
           </div>
         </div>
@@ -82,13 +113,13 @@
                 autocomplete="off"
                 spellcheck="false"
                 placeholder="https://www.youtube.com/watch?v=LCmN9dZNSgE"
-                class="w-full bg-gh-bg border border-gh-border focus:border-gh-accent focus:ring-2 focus:ring-gh-accent/20 rounded-xl pl-4 pr-20 py-3.5 text-sm sm:text-base text-white placeholder-gh-muted/60 outline-none transition"
+                class="w-full bg-gh-bg border border-gh-border focus:border-gh-accent focus:ring-2 focus:ring-gh-accent/20 rounded-xl pl-4 pr-20 py-3.5 text-sm sm:text-base text-gh-heading placeholder-gh-muted/60 outline-none transition"
               />
               <button
                 type="button"
                 id="paste-btn"
                 title="Paste from clipboard"
-                class="absolute right-2 px-3 py-1.5 text-xs font-medium bg-gh-elevated hover:bg-gh-border text-gh-muted hover:text-white border border-gh-border rounded-lg transition"
+                class="absolute right-2 px-3 py-1.5 text-xs font-medium bg-gh-elevated hover:bg-gh-border text-gh-muted hover:text-gh-heading border border-gh-border rounded-lg transition"
               >
                 Paste
               </button>
@@ -125,7 +156,7 @@
               autocomplete="off"
               spellcheck="false"
               placeholder="@ChannelHandle"
-              class="w-full bg-gh-card border border-gh-border focus:border-gh-accent rounded-lg px-3.5 py-2.5 text-sm font-mono text-white placeholder-gh-muted/60 outline-none transition"
+              class="w-full bg-gh-card border border-gh-border focus:border-gh-accent rounded-lg px-3.5 py-2.5 text-sm font-mono text-gh-heading placeholder-gh-muted/60 outline-none transition"
             />
           </div>
 
@@ -136,10 +167,10 @@
           <button
             type="submit"
             id="resolve-submit-btn"
-            class="w-full bg-gh-accent hover:bg-gh-accentHover text-gh-bg font-semibold py-3.5 px-5 rounded-xl transition flex items-center justify-center gap-2 shadow-lg shadow-gh-accent/10 disabled:opacity-50 disabled:cursor-not-allowed"
+            class="w-full bg-gh-accent hover:bg-gh-accentHover text-white font-semibold py-3.5 px-5 rounded-xl transition flex items-center justify-center gap-2 shadow-lg shadow-gh-accent/20 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <span id="submit-btn-text">Resolve Channel &amp; Open Player</span>
-            <svg id="submit-spinner" class="hidden animate-spin w-4 h-4 text-gh-bg" fill="none" viewBox="0 0 24 24">
+            <svg id="submit-spinner" class="hidden animate-spin w-4 h-4 text-white" fill="none" viewBox="0 0 24 24">
               <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
               <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
             </svg>
@@ -181,7 +212,7 @@
                 LCmN9dZNSgE
               </span>
             </div>
-            <h2 id="player-video-title" class="text-sm sm:text-base font-medium text-white truncate mt-1">
+            <h2 id="player-video-title" class="text-sm sm:text-base font-medium text-gh-heading truncate mt-1">
               Loading video details...
             </h2>
           </div>
@@ -205,7 +236,7 @@
           <button
             type="button"
             id="reload-path-btn"
-            class="inline-flex items-center gap-1.5 bg-gh-elevated hover:bg-gh-border text-gh-muted hover:text-white border border-gh-border px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition"
+            class="inline-flex items-center gap-1.5 bg-gh-elevated hover:bg-gh-border text-gh-muted hover:text-gh-heading border border-gh-border px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition"
             title="Force full browser reload at this exact URL so Plucky re-evaluates the path"
           >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
